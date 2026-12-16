@@ -104,6 +104,31 @@ public class TestFileStore extends LoggingBaseTest {
     }
 
 
+    /*
+     * CVE-2021-25329. A sibling directory whose name starts with the name of
+     * the storage directory (e.g. "store-evil" next to "store") must not be
+     * treated as being inside the storage directory.
+     */
+    @Test
+    public void testLoadSiblingDirectoryWithSamePrefix() throws Exception {
+        File siblingDir = new File(baseDir, "store-evil");
+        writeSessionFile(siblingDir, "evil");
+        Assert.assertTrue(new File(siblingDir, "evil.session").isFile());
+
+        Assert.assertNull(store.load("../store-evil/evil"));
+    }
+
+
+    @Test
+    public void testSaveSiblingDirectoryWithSamePrefix() throws Exception {
+        File siblingDir = new File(baseDir, "store-evil");
+        Assert.assertTrue(siblingDir.mkdirs() || siblingDir.isDirectory());
+
+        store.save(createSession("../store-evil/outside"));
+        Assert.assertFalse(new File(siblingDir, "outside.session").exists());
+    }
+
+
     private StandardSession createSession(String id) {
         StandardSession session = new StandardSession(manager);
         session.setValid(true);
