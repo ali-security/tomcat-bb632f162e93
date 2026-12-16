@@ -443,7 +443,7 @@ public class TestHttp2ActiveStreamCount extends Http2TestBase {
         Http2UpgradeHandler handler = new Http2UpgradeHandler(null, null) {
             @Override
             void processStreamOnContainerThread(StreamProcessor streamProcessor,
-                    SocketEvent event) {
+                    SocketEvent event, boolean initial) {
                 // NO-OP. There is no container to process the request.
             }
         };
