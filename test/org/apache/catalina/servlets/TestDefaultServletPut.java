@@ -178,6 +178,46 @@ public class TestDefaultServletPut extends TomcatBaseTest {
     }
 
 
+    /*
+     * CVE-2017-12617: a PUT to a path with a trailing '/' must not create a
+     * file (e.g. a JSP) with the name of the path minus the trailing '/'.
+     */
+    @Test
+    public void testPutJspTrailingSlash() throws Exception {
+        startTomcat();
+
+        String jsp = "<% out.println(\"pwned\"); %>";
+        String jspLen = Integer.toString(jsp.length());
+
+        int rc = put("/test.jsp/", null, jsp, jspLen);
+        Assert.assertEquals(HttpServletResponse.SC_CONFLICT, rc);
+
+        Assert.assertFalse(new File(tempDocBase, "test.jsp").exists());
+    }
+
+
+    /*
+     * CVE-2017-12617: a PUT to an existing file with a trailing '/' must not
+     * overwrite that file and a GET for that path must not return it.
+     */
+    @Test
+    public void testPutExistingFileTrailingSlash() throws Exception {
+        startTomcat();
+
+        Assert.assertEquals(HttpServletResponse.SC_CREATED,
+                put("/test.txt", null, START_TEXT, START_LEN));
+
+        int rc = put("/test.txt/", null, PATCH_TEXT, PATCH_LEN);
+        Assert.assertEquals(HttpServletResponse.SC_CONFLICT, rc);
+
+        Assert.assertEquals(START_TEXT, get("/test.txt"));
+
+        int getRc = getUrl("http://localhost:" + getPort() + "/test.txt/",
+                new ByteChunk(), null);
+        Assert.assertEquals(HttpServletResponse.SC_NOT_FOUND, getRc);
+    }
+
+
     private void startTomcat() throws Exception {
         File dir = new File(tempDocBase, "dir");
         Assert.assertTrue(dir.mkdirs() || dir.isDirectory());
