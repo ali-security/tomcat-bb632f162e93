@@ -81,6 +81,11 @@ public class TestAjpProcessor extends AjpBaseTest {
     private void doTestLargeNonBlockingWrite(int action) throws Exception {
 
         Tomcat tomcat = getTomcatInstance();
+        /*
+         * The default test connectionTimeout (3s) is also the write timeout. The response is deliberately not read for
+         * a while so use a longer timeout to ensure the large write does not time out part way through.
+         */
+        Assert.assertTrue(tomcat.getConnector().setProperty("connectionTimeout", "60000"));
 
         // No file system docBase required
         Context ctx = tomcat.addContext("", null);
@@ -138,9 +143,14 @@ public class TestAjpProcessor extends AjpBaseTest {
                 responseBodyLength += length;
                 message = ajpClient.readMessage();
             } else if (type == 0x06) {
-                // Get body chunk
-                Assert.assertEquals("Get body chunk message written part way through the response body",
-                        NON_BLOCKING_RESPONSE_BODY_LENGTH, responseBodyLength);
+                /*
+                 * Get body chunk. Messages are parsed in sequence so reaching here means the message was not written
+                 * part way through a response body message. Only data still held in the application's response
+                 * buffer (not yet passed to the connector when the request body was read) may follow it.
+                 */
+                Assert.assertTrue("Get body chunk message written part way through the response body at [" +
+                        responseBodyLength + "]", responseBodyLength >= NON_BLOCKING_RESPONSE_BODY_LENGTH -
+                        servlet.getResponseBufferSize());
                 Assert.assertTrue("Unexpected get body chunk message", readBody);
                 getBodyChunkCount++;
                 // Send the second request body packet
@@ -415,6 +425,8 @@ public class TestAjpProcessor extends AjpBaseTest {
 
         private volatile long requestBodyLength = -1;
 
+        private volatile int responseBufferSize = -1;
+
         NonBlockingWriteServlet(int action) {
             this.action = action;
         }
@@ -423,6 +435,7 @@ public class TestAjpProcessor extends AjpBaseTest {
         protected void service(final HttpServletRequest req, final HttpServletResponse resp) throws IOException {
             final AsyncContext asyncContext = req.startAsync();
             resp.setContentType("application/octet-stream");
+            responseBufferSize = resp.getBufferSize();
             final ServletOutputStream os = resp.getOutputStream();
             os.setWriteListener(new WriteListener() {
 
@@ -465,6 +478,10 @@ public class TestAjpProcessor extends AjpBaseTest {
 
         long getRequestBodyLength() {
             return requestBodyLength;
+        }
+
+        int getResponseBufferSize() {
+            return responseBufferSize;
         }
     }
 }

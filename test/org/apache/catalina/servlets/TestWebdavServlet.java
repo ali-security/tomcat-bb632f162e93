@@ -17,7 +17,12 @@
 package org.apache.catalina.servlets;
 
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
 
@@ -242,6 +247,69 @@ public class TestWebdavServlet extends TomcatBaseTest {
         client.connect();
         client.processRequest(true);
         Assert.assertEquals(WebdavStatus.SC_REQUEST_TOO_LONG, client.getStatusCode());
+    }
+
+
+    /*
+     * COPY and MOVE copy collections recursively. A recursive copy of a collection that contains the special
+     * directories (e.g. the web application root) must not copy WEB-INF or META-INF to a location where they are
+     * accessible.
+     */
+    @Test
+    public void testCopySkipsSpecialPaths() throws Exception {
+        Tomcat tomcat = getTomcatInstance();
+
+        File docBase = new File(getTemporaryDirectory(), "webdav-copy-special");
+        addDeleteOnTearDown(docBase);
+        File webInf = new File(docBase, "WEB-INF");
+        File metaInf = new File(docBase, "META-INF");
+        File pub = new File(docBase, "public");
+        Assert.assertTrue(webInf.mkdirs());
+        Assert.assertTrue(metaInf.mkdirs());
+        Assert.assertTrue(pub.mkdirs());
+        writeFile(new File(webInf, "secret.txt"), "secret");
+        writeFile(new File(metaInf, "secret.txt"), "secret");
+        writeFile(new File(pub, "public.txt"), "public");
+
+        Context ctx = tomcat.addContext("", docBase.getAbsolutePath());
+        WebdavServlet servlet = new WebdavServlet();
+        Wrapper wrapper = Tomcat.addServlet(ctx, "webdav", servlet);
+        wrapper.addInitParameter("readonly", "false");
+        wrapper.setLoadOnStartup(1);
+        ctx.addServletMappingDecoded("/*", "webdav");
+
+        tomcat.start();
+
+        // This is the call made for each child of a collection during a recursive COPY / MOVE
+        Method copyResource = WebdavServlet.class.getDeclaredMethod("copyResource", Hashtable.class,
+                String.class, String.class);
+        copyResource.setAccessible(true);
+
+        Hashtable<String,Integer> errorList = new Hashtable<>();
+        Assert.assertEquals(Boolean.TRUE, copyResource.invoke(servlet, errorList, "/WEB-INF", "/exposed-web-inf"));
+        Assert.assertEquals(Boolean.TRUE, copyResource.invoke(servlet, errorList, "/META-INF", "/exposed-meta-inf"));
+        Assert.assertTrue(errorList.isEmpty());
+        Assert.assertFalse(new File(docBase, "exposed-web-inf").exists());
+        Assert.assertFalse(new File(docBase, "exposed-meta-inf").exists());
+
+        // The special paths must not be readable via the copy destination
+        ByteChunk res = new ByteChunk();
+        int rc = getUrl("http://localhost:" + getPort() + "/exposed-web-inf/secret.txt", res, null);
+        Assert.assertEquals(HttpServletResponse.SC_NOT_FOUND, rc);
+
+        // Other collections are still copied
+        Assert.assertEquals(Boolean.TRUE, copyResource.invoke(servlet, errorList, "/public", "/public-copy"));
+        Assert.assertTrue(errorList.isEmpty());
+        rc = getUrl("http://localhost:" + getPort() + "/public-copy/public.txt", res, null);
+        Assert.assertEquals(HttpServletResponse.SC_OK, rc);
+        Assert.assertEquals("public", res.toString());
+    }
+
+
+    private static void writeFile(File file, String content) throws IOException {
+        try (OutputStream os = new FileOutputStream(file)) {
+            os.write(content.getBytes(StandardCharsets.UTF_8));
+        }
     }
 
 

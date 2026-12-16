@@ -1436,6 +1436,15 @@ public class AjpProcessor extends AbstractProcessor {
     private void writeData(ByteBuffer chunk) throws IOException {
         boolean blocking = (response.getWriteListener() == null);
 
+        if (blocking && socketWrapper.hasDataToWrite()) {
+            /*
+             * Make sure the non-blocking write buffer is empty before a blocking write. Non-blocking I/O ends (e.g.
+             * AsyncContext.complete()) before the data still held by the application's response buffer is written. That
+             * data must not be written part way through, or ahead of, the data buffered by an earlier non-blocking write.
+             */
+            socketWrapper.flush(true);
+        }
+
         int len = chunk.remaining();
         int off = 0;
 
