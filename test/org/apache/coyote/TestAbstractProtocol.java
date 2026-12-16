@@ -580,7 +580,7 @@ public class TestAbstractProtocol {
         }
 
         @Override
-        public void doClientAuth(SSLSupport sslSupport) throws IOException {
+        public void doClientAuth(SSLSupport sslSupport) {
             // NO-OP
         }
 

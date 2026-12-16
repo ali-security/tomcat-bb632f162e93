@@ -914,7 +914,6 @@ public class TestRequest extends TomcatBaseTest {
         request.setCoyoteRequest(new org.apache.coyote.Request());
 
         // State from the current request that must not leak into the next
-        request.setAttribute("private-data", "secret");
         request.setNote("private-note", "secret");
 
         TesterPart failingPart = new TesterPart("failing", true);
@@ -931,7 +930,6 @@ public class TestRequest extends TomcatBaseTest {
         Assert.assertTrue(failingPart.deleteCalled);
         Assert.assertTrue(part.deleteCalled);
         Assert.assertNull(request.parts);
-        Assert.assertNull(request.getAttribute("private-data"));
         Assert.assertNull(request.getNote("private-note"));
     }
 

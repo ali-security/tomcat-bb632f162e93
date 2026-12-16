@@ -31,7 +31,7 @@ import org.junit.Assert;
 import org.junit.Test;
 
 import org.apache.catalina.Context;
-import org.apache.catalina.connector.Request;
+import org.apache.catalina.filters.TesterHttpServletRequest;
 import org.apache.catalina.session.StandardSession;
 import org.apache.catalina.startup.Tomcat;
 import org.apache.catalina.startup.TomcatBaseTest;
@@ -360,11 +360,11 @@ public class TestApplicationHttpRequest extends TomcatBaseTest {
 
     @Test
     public void testRecycleWithFailingSessionEndAccess() {
-        Request connectorRequest = new Request();
-        connectorRequest.setCoyoteRequest(new org.apache.coyote.Request());
+        StandardContext context = new StandardContext();
+        context.setName("test");
 
         ApplicationHttpRequest request = new ApplicationHttpRequest(
-                connectorRequest.getRequest(), new StandardContext(), false);
+                new PathTesterHttpServletRequest(), context, false);
 
         EndAccessFailSession session = new EndAccessFailSession();
         request.session = session;
@@ -375,6 +375,35 @@ public class TestApplicationHttpRequest extends TomcatBaseTest {
         request.recycle();
 
         Assert.assertTrue(session.endAccessCalled);
+    }
+
+
+    private static class PathTesterHttpServletRequest extends TesterHttpServletRequest {
+
+        @Override
+        public String getContextPath() {
+            return "";
+        }
+
+        @Override
+        public String getPathInfo() {
+            return null;
+        }
+
+        @Override
+        public String getQueryString() {
+            return null;
+        }
+
+        @Override
+        public String getRequestURI() {
+            return "/";
+        }
+
+        @Override
+        public String getServletPath() {
+            return "/";
+        }
     }
 
 
