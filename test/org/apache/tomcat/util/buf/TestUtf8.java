@@ -563,6 +563,87 @@ public class TestUtf8 {
     }
 
 
+    /*
+     * CVE-2018-1336. When there is only room for one more character in the
+     * output, a supplementary character (4 byte sequence, 2 chars) must not be
+     * consumed and the characters decoded before it must be reported.
+     */
+    @Test
+    public void testSupplementaryCharacterOverflow() {
+        // 'a' followed by U+1F600 (F0 9F 98 80)
+        byte[] input = new byte[] { 0x61, (byte) 0xF0, (byte) 0x9F,
+                (byte) 0x98, (byte) 0x80 };
+
+        CharsetDecoder decoder = new Utf8Decoder();
+        decoder.onMalformedInput(CodingErrorAction.REPORT);
+        decoder.onUnmappableCharacter(CodingErrorAction.REPORT);
+
+        ByteBuffer bb = ByteBuffer.wrap(input);
+        CharBuffer cb = CharBuffer.allocate(2);
+
+        CoderResult cr = decoder.decode(bb, cb, false);
+        Assert.assertTrue(cr.isOverflow());
+        // 'a' has been decoded and the 4 byte sequence is left in the input
+        Assert.assertEquals(1, bb.position());
+        Assert.assertEquals(1, cb.position());
+        Assert.assertEquals('a', cb.get(0));
+
+        // With enough room in the output the 4 byte sequence is decoded
+        cb.clear();
+        cr = decoder.decode(bb, cb, true);
+        Assert.assertTrue(cr.isUnderflow());
+        Assert.assertEquals(input.length, bb.position());
+        cb.flip();
+        Assert.assertEquals(new String(Character.toChars(0x1F600)),
+                cb.toString());
+    }
+
+
+    /*
+     * CVE-2018-1336. A caller that drains the output on overflow and decodes
+     * again (as the connector's Reader does) must always make progress.
+     * Without the fix the decoder reported no progress at all and the caller
+     * looped forever.
+     */
+    @Test
+    public void testSupplementaryCharacterOverflowProgress() {
+        String supplementary = new String(Character.toChars(0x1F600));
+        StringBuilder expected = new StringBuilder();
+        for (int i = 0; i < 16; i++) {
+            expected.append('a');
+            expected.append(supplementary);
+        }
+        byte[] input = expected.toString().getBytes(StandardCharsets.UTF_8);
+
+        CharsetDecoder decoder = new Utf8Decoder();
+        decoder.onMalformedInput(CodingErrorAction.REPORT);
+        decoder.onUnmappableCharacter(CodingErrorAction.REPORT);
+
+        ByteBuffer bb = ByteBuffer.wrap(input);
+        CharBuffer cb = CharBuffer.allocate(2);
+        StringBuilder result = new StringBuilder();
+
+        int iterations = 0;
+        CoderResult cr;
+        do {
+            int startPosition = bb.position();
+            cr = decoder.decode(bb, cb, true);
+            Assert.assertFalse(cr.isError());
+            cb.flip();
+            Assert.assertTrue("No progress decoding from position " +
+                    startPosition, cb.remaining() > 0 || cr.isUnderflow());
+            result.append(cb);
+            cb.clear();
+            iterations++;
+            Assert.assertTrue(iterations < input.length * 2);
+        } while (cr.isOverflow());
+
+        Assert.assertTrue(cr.isUnderflow());
+        Assert.assertEquals(input.length, bb.position());
+        Assert.assertEquals(expected.toString(), result.toString());
+    }
+
+
     private void doTest(CharsetDecoder decoder, Utf8TestCase testCase,
             int flags) {
 
