@@ -34,6 +34,7 @@ import org.apache.catalina.startup.TesterMapRealm;
 import org.apache.tomcat.unittest.TesterContext;
 import org.apache.tomcat.unittest.TesterRequest;
 import org.apache.tomcat.unittest.TesterResponse;
+import org.apache.tomcat.util.buf.MessageBytes;
 import org.apache.tomcat.util.descriptor.web.SecurityCollection;
 import org.apache.tomcat.util.descriptor.web.SecurityConstraint;
 
@@ -870,5 +871,74 @@ public class TestRealmBase {
         request.setUserPrincipal(gp99);
         Assert.assertFalse(mapRealm.hasResourcePermission(
                 request, response, constraintsPost, null));
+    }
+
+
+    /*
+     * A security constraint mapped to the context root with the URL pattern ""
+     * must be applied to requests for the context root.
+     */
+    @Test
+    public void testContextRootConstraint() throws IOException {
+        // Create a constraint for ROLE1 mapped to the context root
+        SecurityConstraint constraint = new SecurityConstraint();
+        constraint.addAuthRole(ROLE1);
+        SecurityCollection collection = new SecurityCollection();
+        collection.addPatternDecoded("");
+        constraint.addCollection(collection);
+
+        TesterMapRealm mapRealm = new TesterMapRealm();
+
+        // Set up the mock request for the context root and the response
+        TesterRequest request = new TesterRequest() {
+            @Override
+            public MessageBytes getRequestPathMB() {
+                MessageBytes result = MessageBytes.newInstance();
+                result.setString("/");
+                return result;
+            }
+        };
+        Response response = new TesterResponse();
+        Context context = request.getContext();
+        context.addSecurityRole(ROLE1);
+        context.addSecurityRole(ROLE2);
+        request.getMappingData().context = context;
+
+        // Create the principals
+        List<String> userRoles1 = new ArrayList<>();
+        userRoles1.add(ROLE1);
+        GenericPrincipal gp1 = new GenericPrincipal(USER1, PWD, userRoles1);
+
+        List<String> userRoles2 = new ArrayList<>();
+        userRoles2.add(ROLE2);
+        GenericPrincipal gp2 = new GenericPrincipal(USER2, PWD, userRoles2);
+
+        // Add the constraint to the context
+        context.addConstraint(constraint);
+
+        request.setMethod("GET");
+
+        SecurityConstraint[] constraintsRoot =
+                mapRealm.findSecurityConstraints(request, context);
+
+        // The constraint must apply to the context root
+        Assert.assertNotNull(constraintsRoot);
+        Assert.assertEquals(1, constraintsRoot.length);
+
+        // Only user1 should be able to access the context root
+        request.setUserPrincipal(null);
+        Assert.assertFalse(mapRealm.hasResourcePermission(
+                request, response, constraintsRoot, null));
+        request.setUserPrincipal(gp1);
+        Assert.assertTrue(mapRealm.hasResourcePermission(
+                request, response, constraintsRoot, null));
+        request.setUserPrincipal(gp2);
+        Assert.assertFalse(mapRealm.hasResourcePermission(
+                request, response, constraintsRoot, null));
+
+        // The constraint must not apply to other resources
+        TesterRequest otherRequest = new TesterRequest();
+        otherRequest.setMethod("GET");
+        Assert.assertNull(mapRealm.findSecurityConstraints(otherRequest, context));
     }
 }
