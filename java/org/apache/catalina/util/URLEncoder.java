@@ -37,7 +37,7 @@ import org.apache.tomcat.util.buf.B2CConverter;
  * @author Craig R. McClanahan
  * @author Remy Maucherat
  */
-public class URLEncoder {
+public class URLEncoder implements Cloneable {
     private static final char[] hexadecimal =
     {'0', '1', '2', '3', '4', '5', '6', '7', '8', '9',
      'A', 'B', 'C', 'D', 'E', 'F'};
@@ -127,6 +127,16 @@ public class URLEncoder {
 
     public void setEncodeSpaceAsPlus(boolean encodeSpaceAsPlus) {
         this.encodeSpaceAsPlus = encodeSpaceAsPlus;
+    }
+
+
+    @Override
+    public Object clone() {
+        URLEncoder result = new URLEncoder();
+        result.safeCharacters.clear();
+        result.safeCharacters.or(safeCharacters);
+        result.setEncodeSpaceAsPlus(encodeSpaceAsPlus);
+        return result;
     }
 
 
