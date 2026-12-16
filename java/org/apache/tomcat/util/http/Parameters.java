@@ -85,6 +85,13 @@ public final class Parameters {
     }
 
     /**
+     * @return The number of parameters processed so far
+     */
+    public int size() {
+        return parameterCount;
+    }
+
+    /**
      * @return The current encoding
      *
      * @deprecated This method will be removed in Tomcat 9.0.x
